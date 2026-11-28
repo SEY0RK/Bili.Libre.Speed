@@ -335,8 +335,13 @@ def main():
                 "      MineButtonType.kDefault;\n"
                 "\n"
                 "  /// 快捷按钮配置改动后 +1；我的页监听它，改完立刻重排，不必重进页面。\n"
-                "  static final RxInt mineButtonsRev = 0.obs;",
-                '加刷新信号',
+                "  static final RxInt mineButtonsRev = 0.obs;\n"
+                "\n"
+                "  /// 楼中楼的自动折叠层数；0 表示不折叠。\n"
+                "  /// 上游把这处的删除带进来了，但评论设置页与楼中楼控制器仍在读，必须保留。\n"
+                "  static int get foldDepth =>\n"
+                "      _setting.get(SettingBoxKey.foldDepth, defaultValue: 0);",
+                '加刷新信号与折叠层级',
                 'add',
             ),
         ],

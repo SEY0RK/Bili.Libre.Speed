@@ -121,4 +121,7 @@ jobs:
         if: github.event.inputs.dry_run == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run fold6-release-apk.yml --ref canary
+        run: |
+          # 必须显式指定 --repo：合并时加了 upstream remote，
+          # gh 会误以为要操作上游仓库，导致 404。
+          gh workflow run fold6-release-apk.yml --ref canary --repo SEY0RK/Bili.Libre.Speed
