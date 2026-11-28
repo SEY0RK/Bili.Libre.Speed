@@ -11,15 +11,23 @@
 """
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# 单个冲突块：ours / base / theirs 三段
-CONFLICT = re.compile(
+# diff3 风格：<<<<<<< 自己 / ||||||| 基准 / ======= / 对方 / >>>>>>>
+DIFF3 = re.compile(
     r'<<<<<<< [^\n]*\n(?P<ours>.*?)'
     r'\|\|\|\|\|\|\| [^\n]*\n(?P<base>.*?)'
+    r'=======\n(?P<theirs>.*?)'
+    r'>>>>>>> [^\n]*\n',
+    re.S,
+)
+# 默认 merge 风格：没有基准段。GitHub Actions 上的 git 就是这种。
+PLAIN = re.compile(
+    r'<<<<<<< [^\n]*\n(?P<ours>.*?)'
     r'=======\n(?P<theirs>.*?)'
     r'>>>>>>> [^\n]*\n',
     re.S,
@@ -49,6 +57,9 @@ STRATEGY = {
     'lib/utils/storage_key.dart': 'both',
     'lib/utils/storage_pref.dart': 'theirs',
     'lib/plugin/pl_player/controller.dart': 'pl',
+    # 上游只在这个文件里改了一行（isUgc && !isFileSource），
+    # 取自己的版本后由下面的补丁把那一行补回来。
+    'lib/pages/video/reply/controller.dart': 'ours',
 }
 
 # 播放器那一块合并后的内容（自己保留 baseline 判断，上游加网络重连）
@@ -73,6 +84,19 @@ def write(path: Path, text: str, crlf: bool):
     path.write_bytes(text.encode('utf-8'))
 
 
+def conflicted_files():
+    """问 git 要当前真正还没解掉的文件清单。"""
+    out = subprocess.run(
+        ['git', 'diff', '--name-only', '--diff-filter=U'],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if out.returncode != 0:
+        raise SystemExit('✗ 无法获取冲突文件清单：' + out.stderr.strip())
+    return [x for x in out.stdout.split('\n') if x.strip()]
+
+
 def resolve_conflicts(path: Path, strategy: str) -> int:
     """把文件里的冲突标记按策略换掉，返回处理的块数。"""
     text, crlf = read(path)
@@ -81,9 +105,10 @@ def resolve_conflicts(path: Path, strategy: str) -> int:
         print(f'  [{path}] 没有冲突标记，跳过')
         return 0
 
+    pattern = DIFF3 if '|||||||' in text else PLAIN
     found = 0
     out, pos = [], 0
-    for m in CONFLICT.finditer(text):
+    for m in pattern.finditer(text):
         out.append(text[pos:m.start()])
         ours, theirs = m.group('ours'), m.group('theirs')
         if strategy == 'theirs':
@@ -139,9 +164,41 @@ def patch(path: Path, replacements, label: str):
         write(path, text, crlf)
 
 
+def report_unknown(path: Path):
+    """把策略表以外的冲突原样打出来，交给人工判断。"""
+    text, _ = read(path)
+    pattern = DIFF3 if '|||||||' in text else PLAIN
+    print(f'\n===== 未预期的冲突：{path.relative_to(ROOT)} =====')
+    for i, m in enumerate(pattern.finditer(text), 1):
+        print(f'--- 第 {i} 块 ---')
+        print('【我方】')
+        print(m.group('ours')[:1200])
+        print('【上游】')
+        print(m.group('theirs')[:1200])
+    print('===== 以上需要人工定策略 =====\n')
+
+
 def main():
+    # ---------- 0. 先看 git 认为哪些文件没解掉 ----------
+    pending = conflicted_files()
+    print('git 报告的冲突文件：')
+    for f in pending:
+        print('  ' + f)
+    if not pending:
+        print('（没有冲突）')
+
+    unknown = [f for f in pending if f not in STRATEGY]
+    if unknown:
+        for f in unknown:
+            p = ROOT / f
+            if p.exists():
+                report_unknown(p)
+        raise SystemExit(
+            '✗ 上列文件不在自动解决策略内，请人工确认后补进 STRATEGY。'
+        )
+
     # ---------- 1. 解冲突 ----------
-    print('== 解决冲突 ==')
+    print('\n== 解决冲突 ==')
     for rel, strategy in STRATEGY.items():
         path = ROOT / rel
         if not path.exists():
@@ -247,7 +304,20 @@ def main():
         'mine/view.dart',
     )
 
-    # ---------- 3. 改完顺序立刻生效（本地的老功能，接到上游新骨架上） ----------
+    # ---------- 3. 补回上游对评论控制器的单行改动 ----------
+    patch(
+        ROOT / 'lib/pages/video/reply/controller.dart',
+        [
+            (
+                'if (videoCtr.isUgc) {',
+                'if (videoCtr.isUgc && !videoCtr.isFileSource) {',
+                '补回上游的本地文件判断',
+            ),
+        ],
+        'video/reply/controller.dart',
+    )
+
+    # ---------- 4. 改完顺序立刻生效（本地的老功能，接到上游新骨架上） ----------
     print('== 接回「改完立刻生效」 ==')
     patch(
         ROOT / 'lib/utils/storage_pref.dart',
