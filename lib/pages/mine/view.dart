@@ -10,7 +10,7 @@ import 'package:PiliBro/common/widgets/image/network_img_layer.dart';
 import 'package:PiliBro/common/widgets/player_bar.dart';
 import 'package:PiliBro/http/loading_state.dart';
 import 'package:PiliBro/http/user.dart';
-import 'package:PiliBro/models/common/mine_action.dart';
+import 'package:PiliBro/models/common/mine_button_type.dart';
 import 'package:PiliBro/models/common/mine_tab_type.dart';
 import 'package:PiliBro/models/common/nav_bar_config.dart';
 import 'package:PiliBro/models_new/fav/fav_folder/list.dart';
@@ -44,6 +44,7 @@ import 'package:PiliBro/utils/platform_utils.dart';
 import 'package:PiliBro/utils/share_utils.dart';
 import 'package:PiliBro/utils/storage.dart';
 import 'package:PiliBro/utils/storage_key.dart';
+import 'package:PiliBro/utils/storage_pref.dart';
 import 'package:PiliBro/utils/utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_svg/svg.dart';
@@ -110,7 +111,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                   children: [
                     _buildUserInfo(theme, secondary),
                     Obx(() {
-                      MineAction.revision.value;
+                      Pref.mineButtonsRev.value;
                       return Column(
                         mainAxisSize: MainAxisSize.min,
                         children: _buildActionRows(secondary),
@@ -161,93 +162,119 @@ class _MediaPageState extends CommonPageState<MinePage>
     ),
   );
 
-  /// 每个快捷按钮长什么样；摆在哪由 [MineAction.order] 决定。
-  Widget _actionOf(String key, Color primary) => switch (key) {
-    SettingBoxKey.mineBtnOneKeyListen => oneKeyListenAction(color: primary),
-    SettingBoxKey.mineBtnSpeed => _actionButton(
-      icon: Icon(Icons.speed_outlined, color: primary),
-      title: '倍速设置',
-      onTap: () => Get.toNamed('/playSpeedSet'),
+  Widget _mineIcon(MineButtonType type, Color? color) => switch (type) {
+    .history => Icon(CustomIcons.history, color: color),
+    .sub => Icon(CustomIcons.subscriptions_outlined, color: color),
+    .oneKeyListen => Icon(Icons.headphones, color: color),
+    .later => Icon(CustomIcons.watch_later_outlined, color: color),
+    .avSettings => Icon(Icons.tune, color: color),
+    .networkPolicy => Icon(Icons.lan_outlined, color: color),
+    .orientation => Icon(Icons.screen_rotation_outlined, color: color),
+    .creator => SvgPicture.asset(
+      'assets/images/creator_center.svg',
+      width: 24,
+      height: 24,
     ),
-    SettingBoxKey.mineBtnHistory => _actionButton(
-      icon: Icon(CustomIcons.history, color: primary),
-      title: '观看记录',
-      onTap: () {
-        if (controller.isLogin) Get.toNamed('/history');
-      },
-    ),
-    SettingBoxKey.mineBtnSub => _actionButton(
-      icon: Icon(CustomIcons.subscriptions_outlined, color: primary),
-      title: '我的订阅',
-      onTap: () {
-        if (controller.isLogin) Get.toNamed('/subscription');
-      },
-    ),
-    SettingBoxKey.mineBtnLater => _actionButton(
-      icon: Icon(CustomIcons.watch_later_outlined, color: primary),
-      title: '稍后再看',
-      onTap: () {
-        if (controller.isLogin) Get.toNamed('/later');
-      },
-    ),
-    SettingBoxKey.mineBtnAvSettings => _actionButton(
-      icon: Icon(Icons.tune, color: primary),
-      title: '音画设置',
-      onTap: () => Get.toNamed('/avSettings'),
-    ),
-    SettingBoxKey.mineBtnNetworkPolicy => _actionButton(
-      icon: Icon(Icons.lan_outlined, color: primary),
-      title: '智能网优',
-      onTap: () => Get.toNamed('/networkPolicy'),
-    ),
-    SettingBoxKey.mineBtnOrientation => _actionButton(
-      icon: Icon(Icons.screen_rotation_outlined, color: primary),
-      title: '屏幕旋转',
-      onTap: () => Get.toNamed('/orientationSettings'),
-    ),
-    SettingBoxKey.mineBtnCreator => Flexible(
-      child: PopupMenuButton<void>(
-        tooltip: '创作中心',
-        itemBuilder: (_) => _creatorMenuItems(),
-        child: _actionBody(
-          SvgPicture.asset(
-            'assets/images/creator_center.svg',
-            width: 24,
-            height: 24,
-          ),
-          '创作中心',
-        ),
-      ),
-    ),
-    SettingBoxKey.mineBtnDownload => _actionButton(
-      icon: Icon(CustomIcons.folderDownloadOutline, color: primary),
-      title: '离线缓存',
-      onTap: () => Get.toNamed('/download'),
-    ),
-    SettingBoxKey.mineBtnGateway => _actionButton(
-      icon: Icon(MdiIcons.routerNetwork, color: primary),
-      title: '网关管理',
-      onTap: () => Get.to(() => const BroTechPage()),
-    ),
-    SettingBoxKey.mineBtnAudioSettings => _actionButton(
-      icon: Icon(MdiIcons.headphonesSettings, color: primary),
-      title: '特色播放',
-      onTap: () => Get.toNamed('/audioSettings'),
-    ),
-    SettingBoxKey.mineBtnPlaybackStats => _actionButton(
-      icon: Icon(Icons.insights_outlined, color: primary),
-      title: '播放统计',
-      onTap: () => Get.toNamed('/playbackStats'),
-    ),
-    _ => const SizedBox.shrink(),
+    .download => Icon(CustomIcons.folderDownloadOutline, color: color),
+    .audioSettings => Icon(MdiIcons.headphonesSettings, color: color),
+    .playbackStats => Icon(Icons.insights_outlined, color: color),
+    .speed => Icon(Icons.speed_outlined, color: color),
+    .gateway => Icon(MdiIcons.routerNetwork, color: color),
   };
 
-  // 顺序在「外观设置 → 我的页快捷按钮」里排，四个一行，
-  // 最后一行用空位补齐，免得剩下的按钮被拉开
+  // 网格里一键听歌、创作中心有自己的按钮，这两项只有从 ⋯ 菜单点才走到这里
+  void _mineTap(MineButtonType type, BuildContext context) {
+    switch (type) {
+      case .history:
+        if (controller.isLogin) Get.toNamed('/history');
+      case .sub:
+        if (controller.isLogin) Get.toNamed('/subscription');
+      case .oneKeyListen:
+        OneKeyListen.play();
+      case .later:
+        if (controller.isLogin) Get.toNamed('/later');
+      case .avSettings:
+        Get.toNamed('/avSettings');
+      case .networkPolicy:
+        Get.toNamed('/networkPolicy');
+      case .orientation:
+        Get.toNamed('/orientationSettings');
+      case .creator:
+        final offset = (context.findRenderObject()! as RenderBox)
+            .localToGlobal(Offset.zero);
+        showMenu<void>(
+          context: context,
+          position: RelativeRect.fromLTRB(offset.dx, offset.dy, 0, 0),
+          items: _creatorMenuItems(),
+        );
+      case .download:
+        Get.toNamed('/download');
+      case .audioSettings:
+        Get.toNamed('/audioSettings');
+      case .playbackStats:
+        Get.toNamed('/playbackStats');
+      case .speed:
+        Get.toNamed('/playSpeedSet');
+      case .gateway:
+        Get.to(() => const BroTechPage());
+    }
+  }
+
+  // 没勾进网格的按钮收在这里，按枚举顺序
+  Widget _moreMenu() => PopupMenuButton<void>(
+    tooltip: '更多',
+    iconSize: 22,
+    padding: const EdgeInsets.all(8),
+    icon: const Icon(Icons.more_horiz),
+    itemBuilder: (context) {
+      final shown = Pref.mineButtons;
+      return [
+        for (final type in MineButtonType.values)
+          if (!shown.contains(type))
+            _creatorMenuItem(
+              _mineIcon(type, null),
+              type.label,
+              () => _mineTap(type, context),
+            ),
+      ];
+    },
+  );
+
+  // 四个一行，最后一行用空位补齐，免得剩下的按钮被拉开
   List<Widget> _buildActionRows(Color primary) {
-    final buttons = [
-      for (final key in MineAction.order)
-        if (MineAction.shown(key)) _actionOf(key, primary),
+    final buttons = <Widget>[
+      for (final type in Pref.mineButtons)
+        switch (type) {
+          .oneKeyListen => Flexible(
+            child: Tooltip(
+              message: switch (GStorage.setting.get(
+                SettingBoxKey.oneKeyListenFavTitle,
+              )) {
+                final String title => '当前：$title\n长按可更换收藏夹',
+                _ => '一键听歌 · 长按选择收藏夹',
+              },
+              child: InkWell(
+                onTap: OneKeyListen.play,
+                onLongPress: OneKeyListen.selectFolder,
+                onSecondaryTap: OneKeyListen.selectFolder,
+                borderRadius: Style.mdRadius,
+                child: _actionBody(_mineIcon(type, primary), type.label),
+              ),
+            ),
+          ),
+          .creator => Flexible(
+            child: PopupMenuButton<void>(
+              tooltip: '创作中心',
+              itemBuilder: (_) => _creatorMenuItems(),
+              child: _actionBody(_mineIcon(type, null), '创作中心'),
+            ),
+          ),
+          _ => _actionButton(
+            icon: _mineIcon(type, primary),
+            title: type.label,
+            onTap: () => _mineTap(type, context),
+          ),
+        },
     ];
     return [
       for (var i = 0; i < buttons.length; i += 4)
@@ -367,12 +394,18 @@ class _MediaPageState extends CommonPageState<MinePage>
     const padding = EdgeInsets.all(8);
     const style = ButtonStyle(tapTargetSize: .shrinkWrap);
     return PlayerBar(
-      left: widget.showBackBtn
-          ? const Padding(
-              padding: EdgeInsets.only(left: 8),
-              child: BackButton(),
-            )
-          : const SizedBox.shrink(),
+      left: Row(
+        mainAxisSize: .min,
+        children: [
+          const SizedBox(width: 8),
+          if (widget.showBackBtn) const BackButton(),
+          if (((GStorage.setting.get(SettingBoxKey.mineButtons) as List?)
+                      ?.length ??
+                  0) <
+              MineButtonType.values.length)
+            _moreMenu(),
+        ],
+      ),
       right: Row(
         spacing: 5,
         mainAxisSize: .min,

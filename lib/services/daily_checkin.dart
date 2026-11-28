@@ -61,37 +61,33 @@ abstract final class DailyCheckin {
     final data = res.data;
     final code = data is Map ? data['code'] : null;
     final msg = data is Map ? '${data['message'] ?? data['msg'] ?? ''}' : '';
+    // 漫画的 Twirp 接口出错必回 4xx/5xx 与字符串 code，2xx 且无错误 code/msg 即成功
     if (code == 0 ||
         (doneCode != null && code == doneCode) ||
-        msg.contains(_done)) {
+        msg.contains(_done) ||
+        (code == null &&
+            msg.isEmpty &&
+            res.statusCode != null &&
+            res.statusCode! >= 200 &&
+            res.statusCode! < 300)) {
       return null;
     }
     return '$name失败：${code ?? ''} $msg';
   }
 
-  // 漫画是 Twirp 接口：出错时 body 是 {"code":"字符串","msg":"..."}，成功时 body 为空或非对象。
-  // 放行所有状态码让 body 原样回来，按协议判断
-  static String? _mangaCheck(String name, Response res) {
-    final data = res.data;
-    if (data is Map && data['code'] is String) {
-      final msg = '${data['msg'] ?? ''}';
-      return msg.contains(_done) ? null : '$name失败：${data['code']} $msg';
-    }
-    final status = res.statusCode ?? 0;
-    return status >= 200 && status < 300 ? null : '$name失败：$status';
-  }
-
-  static Future<String?> _manga() async => _mangaCheck(
+  static Future<String?> _manga() async => _check(
     '漫画签到',
     await Request().post(
       'https://manga.bilibili.com/twirp/activity.v1.Activity/ClockIn',
       queryParameters: {'platform': 'android'},
-      options: _form()..validateStatus = (_) => true,
+      options: _form()
+        ..validateStatus = (status) =>
+            status != null && (status >= 200 && status < 300 || status == 400),
     ),
   );
 
   // 直接上报一条阅读记录
-  static Future<String?> _mangaRead((int, int) comic) async => _mangaCheck(
+  static Future<String?> _mangaRead((int, int) comic) async => _check(
     '漫画阅读',
     await Request().post(
       'https://manga.bilibili.com/twirp/bookshelf.v1.Bookshelf/AddHistory',
@@ -100,7 +96,7 @@ abstract final class DailyCheckin {
         'comic_id': comic.$1,
         'ep_id': comic.$2,
       },
-      options: _form()..validateStatus = (_) => true,
+      options: _form(),
     ),
   );
 

@@ -1198,6 +1198,54 @@ abstract final class PlaybackStatsService {
         copyright: copyright,
         decoder: decoder,
       );
+      // 一打开就落一次盘，立刻退出或被杀掉也留得下这条
+      _visit = null;
+      WatchLogService.checkpoint(
+        _videoLogRecord(DateTime.now()),
+        Accounts.heartbeat.mid,
+      );
+    }
+  }
+
+  // 进了视频页还没开始播放的那一条：只在内存里等，开始播放就交给会话，页面关掉还没播放就写进日志
+  static Map<String, Object>? _visit;
+
+  static void noteVisit({
+    required int cid,
+    required int aid,
+    required String bvid,
+    String? title,
+    int? pubdate,
+    int? upUid,
+    String? upName,
+    int? partitionId,
+  }) {
+    if (_videoSessionOpen && _mediaKey == 'cid:$cid' || _visit?['cid'] == cid) {
+      return;
+    }
+    endVisit();
+    final now = DateTime.now();
+    _visit = {
+      'k': 'v',
+      't0': now.millisecondsSinceEpoch,
+      't1': now.millisecondsSinceEpoch,
+      'z': now.timeZoneOffset.inMinutes,
+      'bv': bvid,
+      'av': aid,
+      'cid': cid,
+      'ti': ?title,
+      'pd': ?pubdate,
+      'up': ?upUid,
+      'un': ?upName,
+      'tid': ?partitionId,
+      'a': 0,
+    };
+  }
+
+  static void endVisit() {
+    if (_visit case final visit?) {
+      _visit = null;
+      WatchLogService.append(visit, Accounts.heartbeat.mid);
     }
   }
 

@@ -232,6 +232,7 @@ class PlPlayerController
       (PlatformUtils.isDesktop && isDesktopPip);
   late bool isDesktopPip = false;
   late nativeapi.Rectangle _lastWindowBounds;
+  late bool _wasMaximized;
   static nativeapi.Rectangle? _lastPipBounds;
 
   nativeapi.Rectangle _adjustPipBounds(
@@ -311,6 +312,7 @@ class PlPlayerController
       ..minimumSize = DeviceUtils.desktopMinSize
       ..bounds = _lastWindowBounds
       ..aspectRatio = 0;
+    if (_wasMaximized) window.maximize();
     setAlwaysOnTop(false, window: window);
   }
 
@@ -325,7 +327,8 @@ class PlPlayerController
       'pip',
       videoPlayerController?.state.position ?? Duration.zero,
     );
-
+    _wasMaximized = window.isMaximized;
+    window.unmaximize();
     _lastWindowBounds = window.bounds;
 
     if (showWindowTitleBar) window.titleBarStyle = .hidden;
@@ -591,7 +594,8 @@ class PlPlayerController
   late final progressBarSideSpace = Pref.progressBarSideSpace;
   late final bottomControlSideSpace = Pref.bottomControlSideSpace;
   late final enableQuickDouble = Pref.enableQuickDouble;
-  late final fullScreenGestureReverse = Pref.fullScreenGestureReverse;
+  late final fullScreenEnterDirection = Pref.fullScreenEnterDirection;
+  late final fullScreenExitDirection = Pref.fullScreenExitDirection;
 
   late final isRelative = Pref.useRelativeSlide;
   late final offset = isRelative
@@ -770,7 +774,7 @@ class PlPlayerController
           : _orientationPlan.manualExitConfirmationEnabled);
 
   bool get _supportsProposedRotation =>
-      Platform.isAndroid && DeviceUtils.sdkInt >= 34;
+      Platform.isAndroid && DeviceUtils.sdkInt > 33;
 
   bool get _manualConfirmationUsesProposedSystem =>
       _supportsProposedRotation &&
@@ -1646,11 +1650,11 @@ class PlPlayerController
     // 诊断包强制使用 PiliPlus 的默认播放参数，排除历史设置干扰。
     final bool baseline = _mpvVerbose && Platform.isAndroid;
     final opt = {
-      'video-sync': baseline ? 'display-resample' : Pref.videoSync,
+'video-sync': baseline ? 'display-resample' : Pref.videoSync,
+'network-timeout': '15',
+'stream-lavf-o':
+    'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=30',
       if (Platform.isAndroid) 'ao': Pref.audioOutput,
-      'volume':
-          (PlatformUtils.isMobile ? Pref.playerVolume : volume.value * 100)
-              .toString(),
     };
     final autosync = baseline ? '30' : Pref.autosync;
     if (autosync != '0') {
@@ -1664,6 +1668,12 @@ class PlPlayerController
         logLevel: kDebugMode || _mpvVerbose ? .info : .error,
         options: opt,
       ),
+    );
+
+    // >100% 的音量走 af 增益+限幅，避免直接放大 mpv volume 导致削波
+    await setVolumeCapped(
+      player,
+      PlatformUtils.isMobile ? Pref.playerVolume / 100 : volume.value,
     );
 
     assert(_videoController == null);
@@ -2328,7 +2338,7 @@ class PlPlayerController
       this.volume.value = volume;
       try {
         if (PlatformUtils.isDesktop) {
-          await _videoPlayerController!.setVolume(volume * 100);
+          await setVolumeCapped(_videoPlayerController, volume);
         } else {
           FlutterVolumeController.updateShowSystemUI(false);
           await FlutterVolumeController.setVolume(volume);
@@ -2474,7 +2484,7 @@ class PlPlayerController
 
   bool get isCompleted =>
       videoPlayerController!.state.completed ||
-      durationInMilliseconds - positionInMilliseconds <= 50;
+      durationInMilliseconds - positionInMilliseconds < 50;
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
@@ -2483,7 +2493,11 @@ class PlPlayerController
       videoPlayerController!.play();
     } else {
       PlaybackStatsService.markUserPause();
-      videoPlayerController!.playOrPause();
+      if (videoPlayerController!.state.playing) {
+        await pause();
+      } else {
+        await videoPlayerController!.play();
+      }
     }
   }
 
@@ -3112,13 +3126,13 @@ class PlPlayerController
           return send();
         }
       case .status:
-        if (progress - _heartDuration >= 2) {
+        if (progress - _heartDuration > 1) {
           _heartDuration = progress;
           return send();
         }
       case .completed:
         if (playerStatus.isCompleted &&
-            (durationInMilliseconds - positionInMilliseconds) <= 1000) {
+            (durationInMilliseconds - positionInMilliseconds) < 1000) {
           progress = -1;
         }
         return send();

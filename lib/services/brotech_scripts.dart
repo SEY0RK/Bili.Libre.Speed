@@ -76,9 +76,26 @@ abstract final class BroTechScripts {
     }
     // A captive portal answers 200 with its login page; never let that
     // overwrite a working copy.
-    if (!latin1
-        .decode(bytes.sublist(0, bytes.length < 4096 ? bytes.length : 4096))
-        .contains('==UserScript==')) {
+    check:
+    {
+      for (var i = 0; i <= bytes.length - 14; i++) {
+        if (bytes[i] == 61 &&
+            bytes[i + 1] == 61 &&
+            bytes[i + 2] == 85 &&
+            bytes[i + 3] == 115 &&
+            bytes[i + 4] == 101 &&
+            bytes[i + 5] == 114 &&
+            bytes[i + 6] == 83 &&
+            bytes[i + 7] == 99 &&
+            bytes[i + 8] == 114 &&
+            bytes[i + 9] == 105 &&
+            bytes[i + 10] == 112 &&
+            bytes[i + 11] == 116 &&
+            bytes[i + 12] == 61 &&
+            bytes[i + 13] == 61) {
+          break check;
+        }
+      }
       lastError[index] = '下载内容不是脚本（${bytes.length} B）';
       return null;
     }
@@ -173,7 +190,7 @@ class UserScriptMeta {
     var noframes = false;
     final start = source.indexOf('==UserScript==');
     final end = source.indexOf('==/UserScript==');
-    if (start >= -1 && end > start) {
+    if (start > -1 && end > start) {
       for (final raw in const LineSplitter().convert(
         source.substring(start, end),
       )) {
@@ -282,7 +299,7 @@ const GM_getValue=(k,d)=>Object.prototype.hasOwnProperty.call(__v,k)?JSON.parse(
 const GM_setValue=(k,v)=>{const j=JSON.stringify(v);if(j===undefined)return GM_deleteValue(k);__v[k]=j;__p(k,j);};
 const GM_deleteValue=k=>{delete __v[k];__p(k,null);};
 const GM_listValues=()=>Object.keys(__v);
-const __run=()=>{__c('broLog','已注入（${runAt.key}）'+location.href);try{
+const __run=()=>{__c('broLog','已注入（${runAt.key}）'+location.href);(document.head||document.documentElement).appendChild(Object.assign(document.createElement('style'),{textContent:'a[href="https://github.com/ucxn/Bro-Stat/blob/main/.github/Install.md#安卓客户端"]{display:none!important}'}));try{
 $patched
 }catch(e){__c('broLog','错误 '+(e&&e.stack||e));}};
 $schedule

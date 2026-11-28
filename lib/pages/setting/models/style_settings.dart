@@ -18,7 +18,7 @@ import 'package:PiliBro/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliBro/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliBro/models/common/home_tab_type.dart';
 import 'package:PiliBro/models/common/member/tab_type.dart';
-import 'package:PiliBro/models/common/mine_action.dart';
+import 'package:PiliBro/models/common/mine_button_type.dart';
 import 'package:PiliBro/models/common/mine_tab_type.dart';
 import 'package:PiliBro/models/common/msg/msg_unread_type.dart';
 import 'package:PiliBro/models/common/nav_bar_config.dart';
@@ -29,7 +29,6 @@ import 'package:PiliBro/pages/mine/controller.dart';
 import 'package:PiliBro/pages/setting/models/model.dart';
 import 'package:PiliBro/pages/setting/slide_color_picker.dart';
 import 'package:PiliBro/pages/setting/widgets/dual_slider_dialog.dart';
-import 'package:PiliBro/pages/setting/widgets/mine_buttons_dialog.dart';
 import 'package:PiliBro/pages/setting/widgets/multi_select_dialog.dart';
 import 'package:PiliBro/pages/setting/widgets/ordered_multi_select_dialog.dart';
 import 'package:PiliBro/pages/setting/widgets/select_dialog.dart';
@@ -183,13 +182,8 @@ List<SettingsModel> get styleSettings => [
     onTap: _showMineButtonsDialog,
     title: '我的页快捷按钮',
     leading: const Icon(Icons.apps_outlined),
-    getSubtitle: () {
-      final shown = [
-        for (final key in MineAction.order)
-          if (MineAction.shown(key)) MineAction.labels[key]!,
-      ];
-      return shown.isEmpty ? '当前全部隐藏' : '当前显示：${shown.join('、')}';
-    },
+    getSubtitle: () =>
+        '当前显示：倍速设置、${Pref.mineButtons.map((item) => '${item.label}、').join()}网关管理',
   ),
   NormalModel(
     onTap: _showMineTabsDialog,
@@ -987,21 +981,22 @@ Future<void> _showMineButtonsDialog(
   BuildContext context,
   VoidCallback setState,
 ) async {
-  final order = MineAction.order;
-  final res = await showDialog<(List<String>, Set<String>)>(
+  final res = await showDialog<List<MineButtonType>>(
     context: context,
-    builder: (context) => MineButtonsDialog(
-      labels: MineAction.labels,
-      order: order,
-      shown: {
-        for (final key in order)
-          if (MineAction.shown(key)) key,
-      },
+    builder: (context) => OrderedMultiSelectDialog<MineButtonType>(
+      title: const Text('我的页快捷按钮'),
+      initValues: Pref.mineButtons,
+      values: {for (final i in MineButtonType.values) i: i.label},
     ),
   );
-  if (res == null) return;
-  await MineAction.save(res.$1, shown: res.$2);
-  setState();
+  if (res != null) {
+    await GStorage.setting.put(
+      SettingBoxKey.mineButtons,
+      res.map((item) => item.index).toList(),
+    );
+    Pref.mineButtonsRev.value++;
+    setState();
+  }
 }
 
 Future<void> _showMineTabsDialog(

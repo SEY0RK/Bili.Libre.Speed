@@ -13,6 +13,7 @@ import 'package:PiliBro/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliBro/models/common/focus_reaction.dart';
 import 'package:PiliBro/models/common/follow_order_type.dart';
 import 'package:PiliBro/models/common/member/tab_type.dart';
+import 'package:PiliBro/models/common/mine_button_type.dart';
 import 'package:PiliBro/models/common/mine_tab_type.dart';
 import 'package:PiliBro/models/common/rcmd_filter_scope.dart';
 import 'package:PiliBro/models/common/msg/msg_unread_type.dart';
@@ -31,7 +32,6 @@ import 'package:PiliBro/models/user/danmaku_rule.dart';
 import 'package:PiliBro/models/user/info.dart';
 import 'package:PiliBro/pages/setting/pages/fullscreen_sc.dart'
     show kFullScreenSCWidth;
-import 'package:PiliBro/plugin/pl_player/models/audio_output_type.dart';
 import 'package:PiliBro/plugin/pl_player/models/auto_fullscreen_mode.dart';
 import 'package:PiliBro/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliBro/plugin/pl_player/models/fullscreen_mode.dart';
@@ -286,6 +286,16 @@ abstract final class Pref {
         SettingBoxKey.fullScreenAllowedOrientation,
         defaultValue: FullScreenAllowedOrientation.all.index,
       )];
+
+  // 0 关，1 按时段，2 跟随系统深色
+  static int get bedMode =>
+      _setting.get(SettingBoxKey.bedMode, defaultValue: 0);
+
+  static int get bedStart =>
+      _setting.get(SettingBoxKey.bedStart, defaultValue: 1410);
+
+  static int get bedEnd =>
+      _setting.get(SettingBoxKey.bedEnd, defaultValue: 540);
 
   static bool get gravityFollowSystemLock =>
       _setting.get(SettingBoxKey.gravityFollowSystemLock, defaultValue: true);
@@ -695,12 +705,10 @@ abstract final class Pref {
   static String get hardwareDecoding => _setting.get(
     SettingBoxKey.hardwareDecoding,
     defaultValue: HwDecType.kHwdec,
-  ) as String;
-
-  static String get videoSync => _setting.get(
-    SettingBoxKey.videoSync,
-    defaultValue: 'display-resample',
   );
+
+  static String get videoSync =>
+      _setting.get(SettingBoxKey.videoSync, defaultValue: 'display-resample-vdrop');
 
   // 与 mpv 自动插入的 scaletempo2 的 max-speed 默认值一致；等于它时不传 af，
   // 完全走 mpv 原生路径。设置时等于 8 会删掉这个键，这里比较的是同一个字面量。
@@ -837,7 +845,7 @@ abstract final class Pref {
 
   static bool get dynCompactVideoCard => _setting.get(
     SettingBoxKey.dynCompactVideoCard,
-    defaultValue: false,
+    defaultValue: true,
   );
 
   static double get blockLimit =>
@@ -943,9 +951,6 @@ abstract final class Pref {
     }
     return length;
   }
-
-  static int get foldDepth =>
-      _setting.get(SettingBoxKey.foldDepth, defaultValue: 0);
 
   static int get defaultPicQa =>
       _setting.get(SettingBoxKey.defaultPicQa, defaultValue: 10);
@@ -1365,8 +1370,12 @@ abstract final class Pref {
   static bool get enableQuickDouble =>
       _setting.get(SettingBoxKey.enableQuickDouble, defaultValue: false);
 
-  static bool get fullScreenGestureReverse =>
-      _setting.get(SettingBoxKey.fullScreenGestureReverse, defaultValue: false);
+  /// 位 0：向上，位 1：向下，3 为双向
+  static int get fullScreenEnterDirection =>
+      _setting.get(SettingBoxKey.fullScreenEnterDirection, defaultValue: 1);
+
+  static int get fullScreenExitDirection =>
+      _setting.get(SettingBoxKey.fullScreenExitDirection, defaultValue: 2);
 
   static bool get autoPiP =>
       _setting.get(SettingBoxKey.autoPiP, defaultValue: false);
@@ -1379,6 +1388,8 @@ abstract final class Pref {
 
   static bool get showAudioMiniPlayer =>
       _setting.get(SettingBoxKey.showAudioMiniPlayer, defaultValue: true);
+  static bool get showVideoMiniPlayer =>
+      _setting.get(SettingBoxKey.showVideoMiniPlayer, defaultValue: true);
 
   static Set<int> get danmakuBlockType => Set<int>.from(
     _setting.get(SettingBoxKey.danmakuBlockType, defaultValue: const <int>{}),
@@ -1492,7 +1503,7 @@ abstract final class Pref {
 
   static String get audioOutput => _setting.get(
     SettingBoxKey.audioOutput,
-    defaultValue: AudioOutput.defaultValue,
+    defaultValue: 'opensles,aaudio,audiotrack',
   );
 
   static bool get enableAi =>
@@ -1859,7 +1870,7 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.removeSafeAreaPortrait, defaultValue: false);
 
   static bool get removeSafeAreaLandscape =>
-      _setting.get(SettingBoxKey.removeSafeAreaLandscape, defaultValue: true);
+      _setting.get(SettingBoxKey.removeSafeAreaLandscape, defaultValue: false);
 
   static int get angleDegrees =>
       _setting.get(SettingBoxKey.angleDegrees, defaultValue: 30);
@@ -1889,6 +1900,15 @@ abstract final class Pref {
           ?.map<MineTabType>((index) => .values[index])
           .toSet() ??
       MineTabType.kDefault;
+
+  static List<MineButtonType> get mineButtons =>
+      (_setting.get(SettingBoxKey.mineButtons) as List?)
+          ?.map<MineButtonType>((index) => .values[index])
+          .toList() ??
+      MineButtonType.kDefault;
+
+  /// 快捷按钮配置改动后 +1；我的页监听它，改完立刻重排，不必重进页面。
+  static final RxInt mineButtonsRev = 0.obs;
 
   static bool get blockAtOnlyReply =>
       _setting.get(SettingBoxKey.blockAtOnlyReply, defaultValue: false);

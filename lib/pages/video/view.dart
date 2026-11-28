@@ -550,7 +550,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       tag: videoDetailController.heroTag,
     );
 
-    if (PlaybackBar.enabled &&
+    if (PlaybackBar.videoEnabled &&
         !continueListening &&
         !videoDetailController.isFileSource &&
         !playerController.isCloseAll) {
@@ -837,12 +837,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                       children: [
                         videoIntro(isHorizontal: false, needCtr: false),
                         if (videoDetailController.showReply)
-                          videoReplyPanel(
-                            isNested: true,
-                            header: Pref.replyStreamInfo
-                                ? _replyStreamMetrics
-                                : null,
-                          ),
+                          videoReplyPanel(isNested: true),
                         if (_shouldShowSeasonPanel) seasonPanel,
                       ],
                     ),
@@ -1662,12 +1657,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
               return;
             }
             String text = tabs[value];
-            if (videoDetailController.isFileSource ||
+            if (text.startsWith('评论')) {
+              _videoReplyController.animateToTop();
+            } else if (videoDetailController.isFileSource ||
                 text == '简介' ||
                 text == '相关视频') {
               videoDetailController.introScrollCtr?.animToTop();
-            } else if (text.startsWith('评论')) {
-              _videoReplyController.animateToTop();
             }
           }
 
@@ -2256,12 +2251,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
   });
 
-  Widget videoReplyPanel({bool isNested = false, Widget? header}) =>
+  Widget videoReplyPanel({bool isNested = false}) =>
       VideoReplyPanel(
         key: videoReplyPanelKey,
         isNested: isNested,
         heroTag: heroTag,
-        header: header,
+        header: Pref.replyStreamInfo ? _replyStreamMetrics : null,
         directionalFocus:
             !isNested &&
             !videoDetailController.plPlayerController.keyboardControl,

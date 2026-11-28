@@ -10,10 +10,12 @@ import 'package:PiliBro/http/loading_state.dart';
 import 'package:PiliBro/http/search.dart';
 import 'package:PiliBro/http/video.dart';
 import 'package:PiliBro/models/common/image_preview_type.dart';
+import 'package:PiliBro/grpc/bilibili/app/listener/v1.pb.dart' show DetailItem;
 import 'package:PiliBro/grpc/bilibili/app/listener/v1.pbenum.dart' show PlaylistSource;
 import 'package:PiliBro/models/common/video/source_type.dart' as video_source;
 import 'package:PiliBro/models/common/video/video_type.dart';
 import 'package:PiliBro/pages/audio/view.dart';
+import 'package:PiliBro/pages/audio/web_item.dart';
 import 'package:PiliBro/pages/audio/session.dart';
 import 'package:PiliBro/models/dynamics/result.dart';
 import 'package:PiliBro/models_new/pgc/pgc_info_model/episode.dart';
@@ -40,6 +42,7 @@ import 'package:PiliBro/utils/storage_pref.dart';
 import 'package:PiliBro/utils/url_utils.dart';
 import 'package:PiliBro/utils/utils.dart';
 import 'package:collection/collection.dart';
+import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -333,8 +336,9 @@ abstract final class PageUtils {
         try {
           String bvid = archive.bvid!;
           String cover = archive.cover!;
-          final res = await SearchHttp.ab2cWithDimension(bvid: bvid);
-          final cid = res?.cid;
+          final data = await VideoHttp.videoIntro(bvid: bvid);
+          final res = data.dataOrNull;
+          final cid = res?.cid ?? res?.pages?.firstOrNull?.cid;
           if (cid != null) {
             toVideoPage(
               bvid: bvid,
@@ -581,6 +585,7 @@ abstract final class PageUtils {
     int? rootRpId,
     int? secondRpId,
     bool forceVideo = false,
+    List<DetailItem>? audioPlaylist,
   }) {
     PipOverlayService.close();
     final source =
@@ -598,8 +603,7 @@ abstract final class PageUtils {
         from: source.playlistSource ?? PlaylistSource.UP_ARCHIVE,
         extraId: source.extraId,
         bvid: bvid ?? IdUtils.av2bv(videoAid),
-        cover: cover,
-        title: title,
+        playlist: audioPlaylist,
         off: off,
         start: progress == null ? null : Duration(milliseconds: progress),
       );
