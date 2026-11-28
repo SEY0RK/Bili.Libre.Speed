@@ -1,0 +1,114 @@
+name: Sync Upstream Canary
+
+# 把上游 ucxn/Bili.Libre.Speed 的 Canary 合进本仓库 canary 分支。
+# dry_run=true  只试合并并做完整检查，不推送、不构建（默认）
+# dry_run=false 真合并、推送，并显式触发 APK 构建
+#
+# 为什么不自动触发构建：用 GITHUB_TOKEN 推送的提交不会再触发其它 workflow，
+# 所以最后一步必须手动 gh workflow run 踢一脚。
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'true = 只试合并不推送；false = 真合并并推送'
+        required: true
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout canary
+        uses: actions/checkout@v4
+        with:
+          ref: canary
+          fetch-depth: 0
+
+      - name: Show current state
+        run: |
+          echo "canary HEAD: $(git rev-parse --short HEAD)"
+          git log -1 --format='%h %ad %s' --date=short
+
+      - name: Backup branch before touching anything
+        if: github.event.inputs.dry_run == 'false'
+        run: |
+          BRANCH="backup/pre-sync-$(date +%Y%m%d)"
+          git branch -f "$BRANCH" HEAD
+          git push origin "$BRANCH"
+          echo "已备份到 $BRANCH"
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/ucxn/Bili.Libre.Speed.git
+          git fetch --no-tags upstream Canary
+          echo "upstream head: $(git rev-parse --short upstream/Canary)"
+
+      - name: Try merge
+        id: merge
+        run: |
+          git config user.name 'sync-bot'
+          git config user.email 'sync-bot@users.noreply.github.com'
+          if git merge --no-commit --no-ff upstream/Canary; then
+            echo "clean=yes" >> "$GITHUB_OUTPUT"
+            echo "合并干净，无冲突"
+          else
+            echo "clean=no" >> "$GITHUB_OUTPUT"
+            echo "以下文件有冲突："
+            git diff --name-only --diff-filter=U
+          fi
+
+      - name: Resolve known conflicts
+        if: steps.merge.outputs.clean == 'no'
+        run: python3 .github/scripts/resolve_sync_conflicts.py
+
+      - name: Remove obsolete local files
+        run: |
+          git rm -f --ignore-unmatch lib/models/common/mine_action.dart
+          git rm -f --ignore-unmatch lib/pages/setting/widgets/mine_buttons_dialog.dart
+          git rm -f --ignore-unmatch lib/scripts/apply_embed_vo.py
+
+      - name: Verify no conflict markers left
+        run: |
+          if grep -rn '^<<<<<<< ' lib/ ; then
+            echo "::error::lib/ 下仍有冲突标记残留"
+            exit 1
+          fi
+          echo "无冲突标记残留"
+
+      - name: Show pending changes
+        run: |
+          git add -A
+          git diff --cached --stat | tail -40
+
+      - name: Commit and push
+        if: github.event.inputs.dry_run == 'false'
+        run: |
+          {
+            echo "merge: 同步上游 Canary 至 $(git rev-parse --short upstream/Canary)"
+            echo ""
+            echo "- 保留：Fold6 内屏分栏 / 评论线程化 / 评论 gRPC 头 / seek 链路 / CI 签名与单架构"
+            echo "- 收敛：我的页快捷按钮改用上游 MineButtonType，并把倍速设置、网关管理补进枚举"
+            echo "- 沿用上游：AO 默认 OpenSL ES、网络重连参数、桌面窗口逻辑"
+          } > /tmp/commit-msg.txt
+          git commit -F /tmp/commit-msg.txt
+          git push origin canary
+
+      - name: Trigger release build
+        if: github.event.inputs.dry_run == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run fold6-release-apk.yml --ref canary
