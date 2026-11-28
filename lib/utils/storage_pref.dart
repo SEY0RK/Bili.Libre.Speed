@@ -1910,6 +1910,11 @@ abstract final class Pref {
   /// 快捷按钮配置改动后 +1；我的页监听它，改完立刻重排，不必重进页面。
   static final RxInt mineButtonsRev = 0.obs;
 
+  /// 楼中楼的自动折叠层数；0 表示不折叠。
+  /// 上游合并时把这段当作"已删除"带走了，但评论设置页仍在读，必须保留。
+  static int get foldDepth =>
+      _setting.get(SettingBoxKey.foldDepth, defaultValue: 0);
+
   static bool get blockAtOnlyReply =>
       _setting.get(SettingBoxKey.blockAtOnlyReply, defaultValue: false);
 
