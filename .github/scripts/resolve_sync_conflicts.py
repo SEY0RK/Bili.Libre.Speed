@@ -54,7 +54,7 @@ STRATEGY = {
     'lib/pages/setting/models/style_settings.dart': 'theirs',
     'lib/pages/video/view.dart': 'ours',
     'lib/grpc/reply.dart': 'ours',
-    'lib/utils/storage_key.dart': 'both',
+    'lib/utils/storage_key.dart': 'theirs',
     'lib/utils/storage_pref.dart': 'theirs',
     'lib/plugin/pl_player/controller.dart': 'pl',
     # 上游只在这个文件里改了一行（isUgc && !isFileSource），
@@ -205,7 +205,23 @@ def main():
             raise SystemExit(f'✗ 文件不存在：{path}')
         resolve_conflicts(path, strategy)
 
-    # ---------- 2. 快捷按钮：把「倍速设置」「网关管理」纳入可调 ----------
+    # ---------- 2. 存储键：上游删了 mineBtn* 系列，但要留住 foldDepth ----------
+    print('\n== 存储键补 foldDepth ==')
+    patch(
+        ROOT / 'lib/utils/storage_key.dart',
+        [
+            (
+                "      mineButtons = 'mineButtons',",
+                "      mineButtons = 'mineButtons',\n"
+                "      foldDepth = 'foldDepth',",
+                '补回 foldDepth 常量',
+                'add',
+            ),
+        ],
+        'storage_key.dart',
+    )
+
+    # ---------- 3. 快捷按钮：把「倍速设置」「网关管理」纳入可调 ----------
     print('== 快捷按钮纳入枚举 ==')
     patch(
         ROOT / 'lib/models/common/mine_button_type.dart',
