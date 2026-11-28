@@ -83,6 +83,14 @@ jobs:
           git rm -f --ignore-unmatch lib/pages/setting/widgets/mine_buttons_dialog.dart
           git rm -f --ignore-unmatch lib/scripts/apply_embed_vo.py
 
+      - name: Keep our own release workflows
+        run: |
+          # 上游的 release.yml / prepare-release.yml 是它自己的发布流程，跟我们无关。
+          # 另外机器人账号没有修改 workflow 文件的权限，带进来会导致 push 被拒。
+          for f in .github/workflows/release.yml .github/workflows/prepare-release.yml; do
+            git checkout HEAD -- "$f" 2>/dev/null && echo "保留原样：$f" || echo "跳过：$f"
+          done
+
       - name: Verify no conflict markers left
         run: |
           if grep -rn '^<<<<<<< ' lib/ ; then
