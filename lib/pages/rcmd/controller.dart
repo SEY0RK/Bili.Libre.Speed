@@ -222,19 +222,24 @@ class RcmdController extends CommonListController {
     if (enableSaveLastData && page == 0) {
       if (loadingState.value case Success(:final response)) {
         if (response != null && response.isNotEmpty) {
+          // 刷新前的视频完整留在下面；新内容里这些不再重复出现
+          final previous = <Object>{
+            for (final item in response)
+              if (item is BaseRcmdVideoItemModel) _dedupKey(item),
+          };
+          _seen.addAll(previous);
+          dataList.removeWhere(
+            (item) =>
+                item is BaseRcmdVideoItemModel &&
+                previous.contains(_dedupKey(item)),
+          );
           if (savedRcmdTip) {
             lastRefreshAt = dataList.length;
           }
-          // 新内容里已经有的视频，不再从旧内容里重复追加
-          final old = <BaseRcmdVideoItemModel>[
-            for (final item in response)
-              if (!_seen.contains(_dedupKey(item))) item,
-          ];
-          _seen.addAll(old.map(_dedupKey));
-          if (old.length > 200) {
-            dataList.addAll(old.take(50));
+          if (response.length > 200) {
+            dataList.addAll(response.take(50));
           } else {
-            dataList.addAll(old);
+            dataList.addAll(response);
           }
         }
       }
