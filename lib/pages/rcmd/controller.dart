@@ -38,7 +38,11 @@ class RcmdController extends CommonListController {
 
   // 混合推荐每批条数与跨页去重
   static const _batch = 20;
-  final _seen = <int>{};
+  final _seen = <Object>{};
+
+  /// 去重标识：优先视频 aid，其次 bvid，最后标题
+  static Object _dedupKey(BaseRcmdVideoItemModel item) =>
+      item.aid ?? item.bvid ?? item.title;
 
   int? lastRefreshAt;
   late bool savedRcmdTip = Pref.savedRcmdTip;
@@ -150,9 +154,20 @@ class RcmdController extends CommonListController {
 
   @override
   Future<LoadingState> customGetData() async {
-    if (_feeds.length == 1) return _fetch(_feeds.first, page);
     if (page == 0) {
       _seen.clear();
+    }
+    if (_feeds.length == 1) {
+      final res = await _fetch(_feeds.first, page);
+      if (res case Success(:final response)) {
+        return Success([
+          for (final item in response)
+            if (_seen.add(_dedupKey(item))) item,
+        ]);
+      }
+      return res;
+    }
+    if (page == 0) {
       for (final feed in _feeds) {
         feed
           ..buffer.clear()
@@ -192,7 +207,7 @@ class RcmdController extends CommonListController {
       if (next == null) break;
       next.current -= total;
       final item = next.buffer.removeFirst();
-      if (_seen.add(item.aid ?? 0)) list.add(item);
+      if (_seen.add(_dedupKey(item))) list.add(item);
     }
     return list.isEmpty && error != null ? error : Success(list);
   }
@@ -210,10 +225,16 @@ class RcmdController extends CommonListController {
           if (savedRcmdTip) {
             lastRefreshAt = dataList.length;
           }
-          if (response.length > 200) {
-            dataList.addAll(response.take(50));
+          // 新内容里已经有的视频，不再从旧内容里重复追加
+          final old = <BaseRcmdVideoItemModel>[
+            for (final item in response)
+              if (!_seen.contains(_dedupKey(item))) item,
+          ];
+          _seen.addAll(old.map(_dedupKey));
+          if (old.length > 200) {
+            dataList.addAll(old.take(50));
           } else {
-            dataList.addAll(response);
+            dataList.addAll(old);
           }
         }
       }
