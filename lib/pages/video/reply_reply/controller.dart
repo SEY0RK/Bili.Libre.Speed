@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:PiliBro/grpc/bilibili/main/community/reply/v1.pb.dart'
-    show ReplyInfo, DetailListReply;
+    show ReplyInfo, DetailListReply, DialogListReply;
 import 'package:PiliBro/grpc/reply.dart';
 import 'package:PiliBro/http/loading_state.dart';
 import 'package:PiliBro/models/common/reply/reply_sort_type.dart';
@@ -91,6 +91,23 @@ class VideoReplyReplyController extends ReplyController
       }
 
       getFoldCard(data.mixedCards);
+
+      final replies = data.root.replies;
+      final names = <Int64, String>{
+        data.root.id: data.root.member.name,
+        for (final r in replies) r.id: r.member.name,
+      };
+      for (final r in replies) {
+        _normalizeReplyTo(r, names);
+      }
+    } else if (data is DialogListReply) {
+      final replies = data.replies;
+      final names = <Int64, String>{
+        for (final r in replies) r.id: r.member.name,
+      };
+      for (final r in replies) {
+        _normalizeReplyTo(r, names);
+      }
     }
 
     handlePagination(
@@ -99,6 +116,15 @@ class VideoReplyReplyController extends ReplyController
     );
 
     return false;
+  }
+
+  void _normalizeReplyTo(ReplyInfo reply, Map<Int64, String> names) {
+    if (reply.id == reply.root || reply.parent == Int64.ZERO) return;
+    final message = reply.content.message;
+    if (message.startsWith('回复 @')) return;
+    final name = names[reply.parent];
+    if (name == null || name.isEmpty) return;
+    reply.ensureContent().message = '回复 @$name :$message';
   }
 
   Iterable<ReplyInfo> getParentChain(int index, ReplyInfo? firstFloor) {
