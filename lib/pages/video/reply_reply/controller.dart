@@ -93,12 +93,13 @@ class VideoReplyReplyController extends ReplyController
       getFoldCard(data.mixedCards);
 
       final replies = data.root.replies;
+      final rootId = data.root.id;
       final names = <Int64, (String, Int64)>{
-        data.root.id: (data.root.member.name, data.root.member.mid),
+        rootId: (data.root.member.name, data.root.member.mid),
         for (final r in replies) r.id: (r.member.name, r.member.mid),
       };
       for (final r in replies) {
-        _normalizeReplyTo(r, names);
+        _normalizeReplyTo(r, names, rootId: rootId);
       }
     } else if (data is DialogListReply) {
       final replies = data.replies;
@@ -120,14 +121,13 @@ class VideoReplyReplyController extends ReplyController
 
   void _normalizeReplyTo(
     ReplyInfo reply,
-    Map<Int64, (String, Int64)> names,
-  ) {
-    // 回复楼主（根评论）时不显示“回复 @楼主 :”，与 PiliPlus 保持一致
-    if (reply.id == reply.root ||
-        reply.parent == reply.root ||
-        reply.parent == Int64.ZERO) {
-      return;
-    }
+    Map<Int64, (String, Int64)> names, {
+    Int64? rootId,
+  }) {
+    if (reply.parent == Int64.ZERO) return;
+    // 回复楼主（根评论）时不显示“回复 @楼主 :”，与 PiliPlus 保持一致；
+    // 不能用 reply.root 判断，部分接口返回里它可能是对话根而不是根评论。
+    if (rootId != null && reply.parent == rootId) return;
     final message = reply.content.message;
     if (message.startsWith('回复 @')) return;
     final target = names[reply.parent];
