@@ -534,10 +534,9 @@ class _SavePanelState extends State<SavePanel> {
                                 Align(
                                   alignment: .centerLeft,
                                   child: Image.asset(
-                                    Assets.logoMono,
+                                    Assets.logo2,
                                     width: 100,
                                     cacheWidth: 100.cacheSize(context),
-                                    color: colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                               ],

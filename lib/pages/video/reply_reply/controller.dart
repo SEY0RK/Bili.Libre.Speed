@@ -93,17 +93,17 @@ class VideoReplyReplyController extends ReplyController
       getFoldCard(data.mixedCards);
 
       final replies = data.root.replies;
-      final names = <Int64, String>{
-        data.root.id: data.root.member.name,
-        for (final r in replies) r.id: r.member.name,
+      final names = <Int64, (String, Int64)>{
+        data.root.id: (data.root.member.name, data.root.member.mid),
+        for (final r in replies) r.id: (r.member.name, r.member.mid),
       };
       for (final r in replies) {
         _normalizeReplyTo(r, names);
       }
     } else if (data is DialogListReply) {
       final replies = data.replies;
-      final names = <Int64, String>{
-        for (final r in replies) r.id: r.member.name,
+      final names = <Int64, (String, Int64)>{
+        for (final r in replies) r.id: (r.member.name, r.member.mid),
       };
       for (final r in replies) {
         _normalizeReplyTo(r, names);
@@ -118,13 +118,23 @@ class VideoReplyReplyController extends ReplyController
     return false;
   }
 
-  void _normalizeReplyTo(ReplyInfo reply, Map<Int64, String> names) {
-    if (reply.id == reply.root || reply.parent == Int64.ZERO) return;
+  void _normalizeReplyTo(
+    ReplyInfo reply,
+    Map<Int64, (String, Int64)> names,
+  ) {
+    // 回复楼主（根评论）时不显示“回复 @楼主 :”，与 PiliPlus 保持一致
+    if (reply.id == reply.root ||
+        reply.parent == reply.root ||
+        reply.parent == Int64.ZERO) {
+      return;
+    }
     final message = reply.content.message;
     if (message.startsWith('回复 @')) return;
-    final name = names[reply.parent];
-    if (name == null || name.isEmpty) return;
-    reply.ensureContent().message = '回复 @$name :$message';
+    final target = names[reply.parent];
+    if (target == null || target.$1.isEmpty) return;
+    final content = reply.ensureContent();
+    content.message = '回复 @${target.$1} :$message';
+    content.atNameToMid[target.$1] = target.$2;
   }
 
   Iterable<ReplyInfo> getParentChain(int index, ReplyInfo? firstFloor) {
